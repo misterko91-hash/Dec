@@ -1,0 +1,66 @@
+name: Décompresser et compiler APK
+
+on:
+  push:
+    paths:
+      - '*.zip'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Récupérer le code
+        uses: actions/checkout@v4
+
+      - name: Décompresser le zip
+        run: |
+          ZIP=$(ls *.zip | head -n 1)
+          echo "Décompression de $ZIP"
+          unzip -o "$ZIP" -d .
+
+      - name: Installer Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Installer Java (JDK 17)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Préparer le dossier web
+        run: |
+          mkdir -p www
+          cp index.html www/
+
+      - name: Installer Capacitor
+        run: |
+          npm init -y
+          npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
+
+      - name: Générer le projet Android
+        run: npx cap add android
+
+      - name: Autoriser le HTTP (flux IPTV)
+        run: |
+          sed -i 's/<application /<application android:usesCleartextTraffic="true" /' android/app/src/main/AndroidManifest.xml
+
+      - name: Synchroniser le web vers Android
+        run: npx cap sync android
+
+      - name: Compiler l'APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Publier l'APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: nova-tv-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
